@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Discipline &amp; Planner</title>
+<meta name="claude:search" content="O‘zbekcha intizom va o‘qish planeri: kun tartibi, odatlar trekeri, pomodoro taymer, fanlar statistikasi, imtihon sanog‘i va takrorlash eslatmalari. Pushti va ko‘k rejim.">
+<link href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@700&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fff0f5;--card:#fff;--ink:#4a2338;--acc:#d6477f;--soft:#fbd3e2;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root[data-mode=blue]{--bg:#163a5f;--card:#1f4b77;--ink:#eaf6ff;--acc:#6fd0f5;--soft:#2f628f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Nunito,sans-serif}
+main{max-width:640px;margin:auto;padding:14px 14px 40px}
+h1,h2,.big{font-family:Comfortaa,cursive;margin:0}h1{font-size:22px}h2{font-size:17px;margin-bottom:10px}
+header,.row{display:flex;gap:8px;align-items:center}.grow{flex:1;min-width:0}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+button,input,select,textarea{font:inherit;color:var(--ink);border:2px solid var(--soft);background:var(--card);border-radius:14px;padding:7px 11px;max-width:100%}
+button{cursor:pointer;font-weight:700}button.on{background:var(--acc);border-color:var(--acc);color:var(--card)}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc);flex:none}
+textarea{width:100%}
+section{background:var(--card);border-radius:22px;padding:16px;margin-bottom:12px}
+.item{padding:8px 0;border-bottom:1px solid var(--soft)}
+form{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.ring{width:120px;height:120px;border-radius:50%;display:grid;place-items:center;margin:8px auto;background:radial-gradient(var(--card) 57%,transparent 58%),conic-gradient(var(--acc) calc(var(--p)*1%),var(--soft) 0)}
+.bar{height:10px;border-radius:9px;background:var(--soft);overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
+.big{font-size:54px;text-align:center}.mid{text-align:center}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.days button{padding:6px 0;font-size:12px}
+.scroll{overflow-x:auto}td,th{padding:3px;text-align:center;font-size:13px}td:first-child{text-align:left;min-width:110px}
+#alarm{position:fixed;inset:0;background:#0007;display:none;place-items:center;padding:20px;z-index:9}#alarm section{width:min(360px,100%);text-align:center}
+</style>
+</head>
+<body>
+<main>
+<header><h1 class="grow">🌸 Mening planerim</h1><button id="mode"></button></header>
+<nav id="nav"></nav>
+<div id="view"></div>
+</main>
+<div id="alarm"><section><h2>⏰ Vaqti keldi!</h2><p id="atext"></p><button class="on" data-a="done">Bajardim</button> <button data-a="snooze">10 daqiqadan keyin</button></section></div>
+<script>
+const $=s=>document.querySelector(s),KEY='planer1';
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const today=()=>iso(new Date());
+const add=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const monday=()=>add(new Date(),-((new Date().getDay()+6)%7));
+const week=()=>[0,1,2,3,4,5,6].map(i=>iso(add(monday(),i)));
+const DN=['Du','Se','Ch','Pa','Ju','Sh','Ya'];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+let S={mode:'pink',tasks:[],habits:[],ticks:{},logs:[],topics:[],reward:{},notes:{},
+exams:[{id:'e1',name:'Tarix milliy sertifikat',date:'2026-12-28'}],
+subs:['Jahon tarixi','10–11-sinf tarixi'],
+len:{work:25,short:5,long:15},pom:{phase:'work',end:0,left:0,round:0,sub:'Jahon tarixi'}};
+[['06:30','Uyg‘onish va badantarbiya'],['09:00','Tarix: yangi mavzu'],['17:00','Takrorlash va test'],['22:30','Uyquga tayyorlanish']].forEach(([time,name],i)=>S.tasks.push({id:'t'+i,time,name,days:[0,1,2,3,4,5,6]}));
+['Erta turish','Kitob o‘qish','Suv ichish','Telefonni kamroq ishlatish'].forEach((name,i)=>S.habits.push({id:'h'+i,name}));
+try{Object.assign(S,JSON.parse(localStorage.getItem(KEY))||{})}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+let tab='Bosh',day=(new Date().getDay()+6)%7,period=1,edit=null,ring=null,shown=today();
+const QUOTES=['Kichik qadam ham oldinga qadam.','Kecha o‘tdi, bugun yana imkon bor.','Intizom — o‘zingga bergan sovg‘ang.','Mukammal emas, davomli bo‘l.','Bir pomodoro boshlasang kifoya.','Sen o‘ylaganingdan kuchliroqsan.','Charchasang dam ol, so‘ng davom et.'];
+
+const tasksOf=i=>S.tasks.filter(t=>t.days.includes(i)).sort((a,b)=>a.time.localeCompare(b.time));
+const pct=(a,b)=>b?Math.round(a/b*100):0;
+const dayStat=i=>{const l=tasksOf(i),d=week()[i],n=l.filter(t=>S.ticks[d+'|'+t.id]).length;return[n,l.length]};
+const ringH=(p,t)=>`<div class="ring" style="--p:${p}"><b>${t}</b></div>`;
+const box=(k,label)=>`<input type="checkbox" data-tick="${k}" aria-label="${esc(label)}" ${S.ticks[k]?'checked':''}>`;
+const del=(list,id)=>`<button data-del="${list}:${id}" aria-label="O‘chirish">✕</button>`;
+const sec=(t,b)=>`<section><h2>${t}</h2>${b}</section>`;
+const minutes=(from,sub)=>S.logs.filter(l=>l.date>=from&&l.date<=today()&&(!sub||l.sub===sub)).reduce((a,l)=>a+l.min,0);
+const hrs=m=>Math.floor(m/60)+' soat '+Math.round(m%60)+' daq';
+const left=d=>Math.round((new Date(d+'T00:00')-new Date(today()+'T00:00'))/864e5);
+const leftText=d=>{const n=left(d);return n>0?n+' kun qoldi':n?'o‘tdi':'bugun! Omad 🍀'};
+const opts=sel=>S.subs.map(s=>`<option ${s===sel?'selected':''}>${esc(s)}</option>`).join('');
+const clock=()=>{const p=S.pom,s=Math.max(0,Math.round(p.end?(p.end-Date.now())/1000:p.left||S.len[p.phase]*60));return pad(Math.floor(s/60))+':'+pad(s%60)};
+function streak(){let n=0,d=new Date();const has=x=>S.habits.some(h=>S.ticks[iso(x)+'|'+h.id]);if(!has(d))d=add(d,-1);while(has(d)){n++;d=add(d,-1)}return n}
+
+const V={
+Bosh(){const i=(new Date().getDay()+6)%7,[n,t]=dayStat(i),e=S.exams.filter(x=>left(x.date)>=0).sort((a,b)=>a.date.localeCompare(b.date))[0],m=minutes(today());
+return sec(new Date().toLocaleDateString('ru-RU'),ringH(pct(n,t),n+' / '+t)+`<p class="mid">${QUOTES[Math.floor(Date.now()/864e5)%7]}</p>`)
++(e?sec('🎯 '+esc(e.name),`<div class="big">${Math.max(0,left(e.date))}</div><p class="mid">${leftText(e.date)}</p>`):'')
++sec('Bugungi o‘qish',`<p>${hrs(m)} (maqsad 2–3 soat)</p><div class="bar"><i style="width:${Math.min(100,pct(m,120))}%"></i></div>`)},
+
+Tartib(){const w=week(),[n,t]=dayStat(day),e=S.tasks.find(x=>x.id===edit),mk=w[0];
+return sec('Haftalik tartib',`<div class="days">${DN.map((d,i)=>`<button data-day="${i}" class="${i===day?'on':''}">${d}<br>${pct(...dayStat(i))}%</button>`).join('')}</div>${ringH(pct(n,t),pct(n,t)+'%')}`
++tasksOf(day).map(x=>`<div class="item row">${box(w[day]+'|'+x.id,x.name)}<span class="grow">${x.time} ${esc(x.name)}</span><button data-edit="${x.id}" aria-label="Tahrirlash">✎</button>${del('tasks',x.id)}</div>`).join('')
++`<form data-f="task"><input type="time" name="time" required value="${e?e.time:''}"><input name="name" class="grow" placeholder="Vazifa" required value="${e?esc(e.name):''}">${e?'':'<label class="row"><input type="checkbox" name="all"> har kuni</label>'}<button class="on">${e?'Saqlash':'Qo‘shish'}</button></form>`)
++sec('🏆 Hafta mukofoti',`<input class="grow" data-text="reward:${mk}" value="${esc(S.reward[mk]||'')}" placeholder="Masalan: sevimli shirinlik">`)
++sec('Bugun nimani uddaladim?',`<textarea rows="3" data-text="notes:${today()}">${esc(S.notes[today()]||'')}</textarea>`)},
+
+Odatlar(){const w=week(),count=d=>S.habits.filter(h=>S.ticks[d+'|'+h.id]).length;
+return sec(`Odatlar (🔥 ${streak()} kun ketma-ket)`,`<div class="scroll"><table><tr><th></th>${DN.map(d=>`<th>${d}</th>`).join('')}<th>%</th><th></th></tr>${S.habits.map(h=>`<tr><td>${esc(h.name)}</td>${w.map(d=>`<td>${box(d+'|'+h.id,h.name)}</td>`).join('')}<td>${pct(w.filter(d=>S.ticks[d+'|'+h.id]).length,7)}</td><td>${del('habits',h.id)}</td></tr>`).join('')}</table></div><form data-f="habit"><input name="name" class="grow" placeholder="Yangi odat" required><button class="on">Qo‘shish</button></form>`)
++sec('Haftalik grafik',`<div class="days" style="height:130px;align-items:end">${w.map((d,i)=>`<div class="mid"><div style="height:${pct(count(d),S.habits.length)}px;background:var(--acc);border-radius:8px"></div>${DN[i]}</div>`).join('')}</div>`)},
+
+Taymer(){const p=S.pom;return sec(p.phase==='work'?'🍅 Diqqat vaqti':'☕ Tanaffus',`<div class="big" id="clock">${clock()}</div><p class="mid">${p.round} ta pomodoro tugadi</p><div class="row" style="justify-content:center;flex-wrap:wrap"><button class="on" data-pom="go">${p.end?'To‘xtatish':'Boshlash'}</button><button data-pom="reset">Qaytadan</button><select data-sub aria-label="Fan">${opts(p.sub)}</select></div>`)
++sec('Daqiqalar',`<form data-f="len">${[['work','Dars'],['short','Qisqa'],['long','Uzun']].map(([k,l])=>`<label>${l} <input type="number" name="${k}" min="1" max="120" value="${S.len[k]}" style="width:75px"></label>`).join('')}<button>Saqlash</button></form>`)},
+
+Statistika(){const from=period===1?today():period===7?week()[0]:today().slice(0,8)+'01',total=minutes(from);
+return sec('O‘qilgan vaqt',`<div class="row">${[[1,'Kun'],[7,'Hafta'],[30,'Oy']].map(([v,l])=>`<button data-per="${v}" class="${period===v?'on':''}">${l}</button>`).join('')}</div><p>Jami: <b>${hrs(total)}</b></p>${S.subs.map(s=>`<div class="item">${esc(s)}: ${hrs(minutes(from,s))}<div class="bar"><i style="width:${pct(minutes(from,s),total)}%"></i></div></div>`).join('')}`)
++sec('Qo‘lda qo‘shish',`<form data-f="log"><select name="sub">${opts()}</select><input type="number" name="min" min="1" max="720" placeholder="daqiqa" required><button class="on">Qo‘shish</button></form><form data-f="sub"><input name="name" placeholder="Yangi fan" required><button>Fan qo‘shish</button></form>`)},
+
+Eslatma(){return sec('Imtihonlar',S.exams.map(e=>`<div class="item row"><span class="grow">${esc(e.name)}<br><small>${e.date}, ${leftText(e.date)}</small></span>${del('exams',e.id)}</div>`).join('')+`<form data-f="exam"><input name="name" placeholder="Imtihon" required><input type="date" name="date" required><button class="on">Qo‘shish</button></form>`)
++sec('Mavzular',S.topics.map(t=>`<div class="item row"><span class="grow">${esc(t.name)} (${esc(t.sub)})<br><small>${t.done?'✅ To‘liq takrorlandi':new Date(t.at).toLocaleString('ru-RU')+(t.step?', takrorlash '+t.step+'/4':', o‘rganish')}</small></span>${del('topics',t.id)}</div>`).join('')+`<form data-f="topic"><input name="name" placeholder="Mavzu" required><select name="sub">${opts()}</select><input type="datetime-local" name="at" required><button class="on">Eslatma qo‘yish</button></form><p><button data-notify>🔔 Bildirishnomaga ruxsat</button> <small id="nmsg"></small></p>`)}
+};
+
+function render(){
+document.documentElement.dataset.mode=S.mode;
+$('#mode').textContent=S.mode==='blue'?'🌸 Pushti rejim':'💙 Ko‘k rejim';
+$('#nav').innerHTML=Object.keys(V).map(k=>`<button data-tab="${k}" class="${k===tab?'on':''}">${k}</button>`).join('');
+$('#view').innerHTML=V[tab]();
+}
+
+let ac;
+function beep(){try{ac=ac||new AudioContext();ac.resume();[0,.3,.6].forEach(t=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;g.gain.value=.15;o.connect(g).connect(ac.destination);o.start(ac.currentTime+t);o.stop(ac.currentTime+t+.2)})}catch(e){}}
+function notify(t){try{if(Notification.permission==='granted')new Notification(t)}catch(e){}}
+
+function tick(){
+const p=S.pom;
+if(p.end&&Date.now()>=p.end){
+ if(p.phase==='work'){S.logs.push({date:iso(new Date(p.end)),sub:p.sub,min:p.dur});p.round++;p.phase=p.round%4?'short':'long'}else p.phase='work';
+ p.end=p.left=0;save();beep();notify('Pomodoro tugadi!');render();
+}
+const c=$('#clock');if(c)c.textContent=clock();
+if(!ring){const t=S.topics.find(t=>!t.done&&t.at<=Date.now());if(t){ring=t.id;$('#atext').textContent=t.name+' ('+t.sub+')';$('#alarm').style.display='grid';notify('Mavzu vaqti: '+t.name)}}
+if(ring&&Math.floor(Date.now()/1000)%3===0)beep();
+if(shown!==today()){shown=today();day=(new Date().getDay()+6)%7;render()}
+}
+
+document.addEventListener('click',ev=>{
+try{ac=ac||new AudioContext()}catch(e){}
+const b=ev.target.closest('button');if(!b)return;const d=b.dataset,p=S.pom;
+if(b.id==='mode')S.mode=S.mode==='blue'?'pink':'blue';
+else if(d.tab){tab=d.tab;edit=null}
+else if(d.day)day=+d.day;
+else if(d.per)period=+d.per;
+else if(d.edit)edit=d.edit;
+else if(d.del){const[l,id]=d.del.split(':');if(l==='tasks'){const t=S.tasks.find(x=>x.id===id);t.days=t.days.filter(i=>i!==day);if(!t.days.length)S.tasks=S.tasks.filter(x=>x!==t)}else S[l]=S[l].filter(x=>x.id!==id)}
+else if(d.pom==='go'){if(p.end){p.left=(p.end-Date.now())/1000;p.end=0}else{if(!p.left)p.dur=S.len[p.phase];p.end=Date.now()+(p.left||p.dur*60)*1000}}
+else if(d.pom==='reset'){p.end=p.left=0;p.phase='work'}
+else if('notify'in d){const say=t=>$('#nmsg').textContent=t,no='Bu yerda bildirishnoma ishlamadi, sahifani ochiq tuting.';try{Notification.requestPermission().then(r=>say(r==='granted'?'Yoqildi ✅':no))}catch(e){say(no)}return}
+else if(d.a){const t=S.topics.find(x=>x.id===ring);if(t){if(d.a==='snooze')t.at=Date.now()+6e5;else if(t.step<4){t.at=add(new Date(),[1,3,7,14][t.step]).getTime();t.step++}else t.done=true}ring=null;$('#alarm').style.display='none'}
+else return;
+save();render();
+});
+document.addEventListener('change',ev=>{const e=ev.target;
+if(e.dataset.tick){e.checked?S.ticks[e.dataset.tick]=1:delete S.ticks[e.dataset.tick];save();render()}
+if('sub'in e.dataset){S.pom.sub=e.value;save()}
+});
+document.addEventListener('input',ev=>{const k=ev.target.dataset.text;if(k){const[a,b]=k.split(':');S[a][b]=ev.target.value;save()}});
+document.addEventListener('submit',ev=>{
+ev.preventDefault();const f=ev.target.dataset.f,v=Object.fromEntries(new FormData(ev.target));
+if(f==='task'){const t=S.tasks.find(x=>x.id===edit);if(t)Object.assign(t,v);else S.tasks.push({id:uid(),time:v.time,name:v.name,days:v.all?[0,1,2,3,4,5,6]:[day]});edit=null}
+if(f==='habit')S.habits.push({id:uid(),name:v.name});
+if(f==='len')for(const k in v)S.len[k]=+v[k]||S.len[k];
+if(f==='log')S.logs.push({date:today(),sub:v.sub,min:+v.min});
+if(f==='sub'&&!S.subs.includes(v.name))S.subs.push(v.name);
+if(f==='exam')S.exams.push({id:uid(),...v});
+if(f==='topic')S.topics.push({id:uid(),name:v.name,sub:v.sub,at:new Date(v.at).getTime(),step:0});
+save();render();
+});
+render();setInterval(tick,1000);
+</script>
+</body>
+</html>
